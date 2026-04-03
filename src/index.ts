@@ -13,7 +13,9 @@ const CLAW_CODE_ROOT = path.join(HOME, ".config", "openclaw", ".staging", "claw-
 
 type PluginConfig = {
  workspaceRoot?: string;
+ clawCodeRoot?: string;
  pythonPath?: string;
+ allowBash?: boolean;
  enableAllTools?: boolean;
 };
 
@@ -28,14 +30,39 @@ function getWorkspaceRoot(config?: PluginConfig): string {
  return config?.workspaceRoot || DEFAULT_WORKSPACE_ROOT;
 }
 
+function getClawCodeRoot(config?: PluginConfig): string {
+ return config?.clawCodeRoot || process.env.CLAW_CODE_ROOT || CLAW_CODE_ROOT;
+}
+
 function getPython(config?: PluginConfig): string {
  return config?.pythonPath || process.env.CLAW_PYTHON || "python3";
 }
 
+function isBashAllowed(config?: PluginConfig): boolean {
+ return config?.allowBash === true;
+}
+
+function getNormalizedWorkspaceRoot(config?: PluginConfig): string {
+ return path.resolve(getWorkspaceRoot(config));
+}
+
+function assertWithinWorkspace(targetPath: string, config?: PluginConfig): string {
+ const workspaceRoot = getNormalizedWorkspaceRoot(config);
+ const resolved = path.resolve(targetPath);
+ const relative = path.relative(workspaceRoot, resolved);
+ const inside = relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+ if (!inside) {
+  throw new Error(`Path escapes workspaceRoot: ${resolved}`);
+ }
+ return resolved;
+}
+
 function resolvePath(inputPath: string, config?: PluginConfig): string {
- return path.isAbsolute(inputPath)
- ? inputPath
- : path.resolve(getWorkspaceRoot(config), inputPath);
+ const workspaceRoot = getNormalizedWorkspaceRoot(config);
+ const resolved = path.isAbsolute(inputPath)
+ ? path.resolve(inputPath)
+ : path.resolve(workspaceRoot, inputPath);
+ return assertWithinWorkspace(resolved, config);
 }
 
 async function pathExists(targetPath: string): Promise<boolean> {
@@ -57,7 +84,20 @@ async function assertFile(targetPath: string): Promise<void> {
 async function assertDirectory(targetPath: string): Promise<void> {
  const stat = await fs.stat(targetPath);
  if (!stat.isDirectory()) {
- throw new Error(`Not a directory: ${targetPath}`);
+  throw new Error(`Not a directory: ${targetPath}`);
+ }
+}
+
+async function getVerifiedClawCodeRoot(config?: PluginConfig): Promise<string> {
+ const clawCodeRoot = getClawCodeRoot(config);
+ await assertDirectory(clawCodeRoot);
+ await assertFile(path.join(clawCodeRoot, "src", "main.py"));
+ return clawCodeRoot;
+}
+
+function assertBashAllowed(config?: PluginConfig): void {
+ if (!isBashAllowed(config)) {
+  throw new Error("Bash is disabled for claw-code. Set plugins.entries.claw-code.config.allowBash=true to enable it.");
  }
 }
 
@@ -91,8 +131,12 @@ async function readFileRange(filePath: string, startLine?: number, endLine?: num
 
 async function replaceExact(filePath: string, oldString: string, newString: string): Promise<string> {
  const original = await fs.readFile(filePath, "utf8");
- if (!original.includes(oldString)) {
+ const matchCount = original.split(oldString).length - 1;
+ if (matchCount === 0) {
  throw new Error("old_string not found in file");
+ }
+ if (matchCount > 1) {
+  throw new Error(`old_string must be unique in file; found ${matchCount} matches`);
  }
  const updated = original.replace(oldString, newString);
  await fs.writeFile(filePath, updated, "utf8");
@@ -138,23 +182,42 @@ async function runGrep(pattern: string, targetPath: string, include?: string): P
 
 async function runLs(targetPath: string): Promise<string> {
  const { stdout } = await execFileAsync("ls", ["-la", targetPath], {
- timeout: 30000,
- maxBuffer: 10 * 1024 * 1024,
+  timeout: 30000,
+  maxBuffer: 10 * 1024 * 1024,
  });
  return stdout.trim();
 }
 
+async function runClawCodeCli(args: string[], config?: PluginConfig): Promise<string> {
+ const clawCodeRoot = await getVerifiedClawCodeRoot(config);
+ try {
+  const { stdout, stderr } = await execFileAsync(getPython(config), ["-m", "src.main", ...args], {
+   cwd: clawCodeRoot,
+   timeout: 30000,
+   maxBuffer: 10 * 1024 * 1024,
+  });
+  return (stdout || stderr).trim();
+ } catch (err: unknown) {
+  const error = err as Error & { stdout?: string; stderr?: string };
+  const stderr = error.stderr?.trim();
+  const stdout = error.stdout?.trim();
+  const suffix = stderr || stdout ? `\n${stderr || stdout}` : "";
+  throw new Error(`${error.message}${suffix}`);
+ }
+}
+
 async function probeClawCodeWorkspace(config?: PluginConfig): Promise<void> {
- if (!(await pathExists(CLAW_CODE_ROOT))) {
- console.warn(`[claw-code] staging workspace missing: ${CLAW_CODE_ROOT}`);
- return;
+ const clawCodeRoot = getClawCodeRoot(config);
+ if (!(await pathExists(clawCodeRoot))) {
+ console.warn(`[claw-code] staging workspace missing: ${clawCodeRoot}`);
+  return;
  }
  try {
- await execFileAsync(getPython(config), ["-m", "src.main", "summary"], {
- cwd: CLAW_CODE_ROOT,
- timeout: 30000,
- maxBuffer: 5 * 1024 * 1024,
- });
+  await execFileAsync(getPython(config), ["-m", "src.main", "summary"], {
+ cwd: clawCodeRoot,
+   timeout: 30000,
+   maxBuffer: 5 * 1024 * 1024,
+  });
  } catch (err) {
  console.warn("[claw-code] workspace probe failed:", err instanceof Error ? err.message : String(err));
  }
@@ -179,28 +242,38 @@ export default definePluginEntry({
  name: "claw_code",
  label: "Claw Code",
  description:
- "Unified claw-code tool. Set action to one of: bash, read, edit, glob, grep, ls. The tool routes internally to the matching claw_* capability.",
+ "Unified claw-code tool. Set action to one of: bash, read, edit, glob, grep, ls, summary, manifest, commands, tools, route, bootstrap, show-command, show-tool. File ops route to claw_* helpers; integration actions bridge into python -m src.main inside the staged claw-code workspace.",
  parameters: Type.Object({
  action: Type.String({ description: "One of: bash, read, edit, glob, grep, ls" }),
  path: Type.Optional(Type.String({ description: "Absolute or workspace-relative path" })),
  command: Type.Optional(Type.String({ description: "Shell command for action=bash" })),
  cwd: Type.Optional(Type.String({ description: "Working directory for action=bash or action=glob" })),
+ prompt: Type.Optional(Type.String({ description: "Prompt payload for action=route or action=bootstrap" })),
+ name: Type.Optional(Type.String({ description: "Exact command/tool name for action=show-command or action=show-tool" })),
+ query: Type.Optional(Type.String({ description: "Query filter for action=commands or action=tools" })),
+ limit: Type.Optional(Type.Number({ description: "Optional result limit for action=commands, action=tools, action=route, or action=bootstrap" })),
  start_line: Type.Optional(Type.Number({ description: "Start line (1-indexed) for action=read" })),
  end_line: Type.Optional(Type.Number({ description: "End line (1-indexed, inclusive) for action=read" })),
  old_string: Type.Optional(Type.String({ description: "Exact string to replace for action=edit" })),
  new_string: Type.Optional(Type.String({ description: "Replacement string for action=edit" })),
  pattern: Type.Optional(Type.String({ description: "Regex for action=grep or glob pattern for action=glob" })),
  include: Type.Optional(Type.String({ description: "File glob filter for action=grep, e.g. *.ts" })),
+ simple_mode: Type.Optional(Type.Boolean({ description: "Use simple-mode for action=tools" })),
+ no_mcp: Type.Optional(Type.Boolean({ description: "Disable MCP tools for action=tools" })),
+ no_plugin_commands: Type.Optional(Type.Boolean({ description: "Exclude plugin commands for action=commands" })),
+ no_skill_commands: Type.Optional(Type.Boolean({ description: "Exclude skill commands for action=commands" })),
  }),
  async execute(_id, params) {
  const action = params.action.trim().toLowerCase();
 
  switch (action) {
  case "bash": {
+ const workspaceRoot = getNormalizedWorkspaceRoot(config);
+ assertBashAllowed(config);
  const cwd = resolvePath(params.cwd ?? getWorkspaceRoot(config), config);
  await assertDirectory(cwd);
  const result = await runBash(requireString(params.command, "command"), cwd);
- return textResult(result, { tool: "claw_bash", action, cwd, workspaceRoot: getWorkspaceRoot(config) });
+ return textResult(result, { tool: "claw_bash", action, cwd, workspaceRoot, allowBash: true });
  }
  case "read": {
  const filePath = resolvePath(requireString(params.path, "path"), config);
@@ -231,6 +304,72 @@ export default definePluginEntry({
  const result = await runLs(targetPath);
  return textResult(result, { tool: "claw_ls", action, path: targetPath });
  }
+ case "summary": {
+  const result = await runClawCodeCli(["summary"], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
+ }
+ case "manifest": {
+  const result = await runClawCodeCli(["manifest"], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
+ }
+ case "commands": {
+  const args = ["commands"];
+  if (params.limit !== undefined) {
+   args.push("--limit", String(Math.trunc(params.limit)));
+  }
+  if (params.query) {
+   args.push("--query", params.query);
+  }
+  if (params.no_plugin_commands) {
+   args.push("--no-plugin-commands");
+  }
+  if (params.no_skill_commands) {
+   args.push("--no-skill-commands");
+  }
+  const result = await runClawCodeCli(args, config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), query: params.query ?? null });
+ }
+ case "tools": {
+  const args = ["tools"];
+  if (params.limit !== undefined) {
+   args.push("--limit", String(Math.trunc(params.limit)));
+  }
+  if (params.query) {
+   args.push("--query", params.query);
+  }
+  if (params.simple_mode) {
+   args.push("--simple-mode");
+  }
+  if (params.no_mcp) {
+   args.push("--no-mcp");
+  }
+  const result = await runClawCodeCli(args, config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), query: params.query ?? null });
+ }
+ case "route": {
+  const args = ["route", requireString(params.prompt, "prompt")];
+  if (params.limit !== undefined) {
+   args.push("--limit", String(Math.trunc(params.limit)));
+  }
+  const result = await runClawCodeCli(args, config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), limit: params.limit ?? null });
+ }
+ case "bootstrap": {
+  const args = ["bootstrap", requireString(params.prompt, "prompt")];
+  if (params.limit !== undefined) {
+   args.push("--limit", String(Math.trunc(params.limit)));
+  }
+  const result = await runClawCodeCli(args, config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), limit: params.limit ?? null });
+ }
+ case "show-command": {
+  const result = await runClawCodeCli(["show-command", requireString(params.name, "name")], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), name: params.name });
+ }
+ case "show-tool": {
+  const result = await runClawCodeCli(["show-tool", requireString(params.name, "name")], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), name: params.name });
+ }
  default:
  throw new Error(`Unsupported action: ${params.action}`);
  }
@@ -247,10 +386,12 @@ export default definePluginEntry({
  cwd: Type.Optional(Type.String({ description: "Working directory (absolute or workspace-relative path)" })),
  }),
  async execute(_id, params) {
+ const workspaceRoot = getNormalizedWorkspaceRoot(config);
+ assertBashAllowed(config);
  const cwd = resolvePath(params.cwd ?? getWorkspaceRoot(config), config);
  await assertDirectory(cwd);
  const result = await runBash(params.command, cwd);
- return textResult(result, { tool: "BashTool", cwd, workspaceRoot: getWorkspaceRoot(config) });
+ return textResult(result, { tool: "BashTool", cwd, workspaceRoot, allowBash: true });
  },
  });
 

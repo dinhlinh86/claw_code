@@ -1,19 +1,22 @@
 {
  "name": "claw-code",
- "version": "1.0.0",
+ "version": "2.0.0",
  "description": "Claw Code harness tools for OpenClaw",
  "type": "module",
  "main": "dist/index.js",
  "scripts": {
   "build": "tsc",
-  "dev": "tsc --watch"
+  "dev": "tsc --watch",
+  "test": "npm run build && node --test test/*.test.mjs"
  },
  "openclaw": {
-  "extensions": ["./dist/index.js"]
+  "extensions": [
+   "./dist/index.js"
+  ]
  },
  "dependencies": {
   "@sinclair/typebox": "^0.34.49",
-  "openclaw": "latest"
+  "openclaw": "2026.3.28"
  },
  "devDependencies": {
   "@types/node": "^22.0.0",

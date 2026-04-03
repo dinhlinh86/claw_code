@@ -21,6 +21,14 @@ The unified `claw_code` tool accepts:
 - `action=glob`
 - `action=grep`
 - `action=ls`
+- `action=summary`
+- `action=manifest`
+- `action=commands`
+- `action=tools`
+- `action=route`
+- `action=bootstrap`
+- `action=show-command`
+- `action=show-tool`
 
 ## What it does
 
@@ -29,6 +37,29 @@ This plugin gives OpenClaw a coding/file-ops tool surface backed by the staged P
 - <https://github.com/ultraworkers/claw-code>
 
 It is designed so users can mostly say "use `claw_code`" instead of remembering many separate tools.
+
+## Integration status
+
+Current architecture is intentionally hybrid:
+
+- **Bridged into the staged `claw-code` Python workspace** via `python -m src.main ...`:
+  - `summary`
+  - `manifest`
+  - `commands`
+  - `tools`
+  - `route`
+  - `bootstrap`
+  - `show-command`
+  - `show-tool`
+- **Still handled locally inside this plugin for compatibility/dev speed**:
+  - `bash`
+  - `read`
+  - `edit`
+  - `glob`
+  - `grep`
+  - `ls`
+
+So this repo is no longer just probing the staged workspace; it actively bridges selected runtime/inventory actions into it. At the same time, it is **not yet** a full native embedding of the entire upstream harness/runtime.
 
 ## Repo contents
 
@@ -91,7 +122,9 @@ Set plugin config under `plugins.entries.claw-code.config`:
         "enabled": true,
         "config": {
           "workspaceRoot": "/home/YOUR_USER/projects",
+          "clawCodeRoot": "/home/YOUR_USER/.config/openclaw/.staging/claw-code",
           "pythonPath": "python3",
+          "allowBash": false,
           "enableAllTools": false
         }
       }
@@ -103,7 +136,10 @@ Set plugin config under `plugins.entries.claw-code.config`:
 Notes:
 
 - `workspaceRoot` is the default working directory for relative paths.
+- `clawCodeRoot` points at the staged `ultraworkers/claw-code` checkout used by bridge actions.
 - If omitted, the plugin defaults to `~/.openclaw/workspace`.
+- `allowBash` defaults to `false`.
+- filesystem actions are sandboxed to `workspaceRoot`; relative and absolute paths that escape it are rejected.
 - The code reads plugin config from `api.pluginConfig`.
 
 ### 5) Allow the tools
@@ -162,6 +198,10 @@ Fields:
 - `command` required
 - `cwd` optional
 
+Note:
+
+- disabled by default unless `allowBash=true`
+
 #### `action=read`
 
 Fields:
@@ -177,6 +217,10 @@ Fields:
 - `path` required
 - `old_string` required
 - `new_string` required
+
+Note:
+
+- `old_string` must match **exactly once** in the file; ambiguous multi-match edits are rejected.
 
 #### `action=glob`
 
@@ -198,6 +242,58 @@ Fields:
 Fields:
 
 - `path` required
+
+#### `action=summary`
+
+Render the staged claw-code workspace summary via `python -m src.main summary`.
+
+#### `action=manifest`
+
+Render the staged claw-code workspace manifest.
+
+#### `action=commands`
+
+Fields:
+
+- `limit` optional
+- `query` optional
+- `no_plugin_commands` optional
+- `no_skill_commands` optional
+
+#### `action=tools`
+
+Fields:
+
+- `limit` optional
+- `query` optional
+- `simple_mode` optional
+- `no_mcp` optional
+
+#### `action=route`
+
+Fields:
+
+- `prompt` required
+- `limit` optional
+
+#### `action=bootstrap`
+
+Fields:
+
+- `prompt` required
+- `limit` optional
+
+#### `action=show-command`
+
+Fields:
+
+- `name` required
+
+#### `action=show-tool`
+
+Fields:
+
+- `name` required
 
 ## Optional direct sub-tools
 

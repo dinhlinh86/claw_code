@@ -2,7 +2,7 @@
  "id": "claw-code",
  "name": "Claw Code",
  "description": "Coding agent harness — BashTool, FileReadTool, FileEditTool and full tool pool from the claw-code Python workspace",
- "version": "1.0.0",
+ "version": "2.0.0",
  "contracts": {
  "tools": [
  "claw_code",
@@ -22,9 +22,17 @@
  "type": "string",
  "description": "Absolute path to the default workspace directory"
  },
+ "clawCodeRoot": {
+ "type": "string",
+ "description": "Absolute path to the staged ultraworkers/claw-code checkout used for Python CLI bridge actions"
+ },
  "pythonPath": {
  "type": "string",
  "description": "Path to python3 binary (default: python3)"
+ },
+ "allowBash": {
+ "type": "boolean",
+ "description": "If true, enable bash execution for action=bash and claw_bash. Default: false"
  },
  "enableAllTools": {
  "type": "boolean",
@@ -38,9 +46,20 @@
  "placeholder": "/home/user/projects",
  "help": "Default directory for file operations"
  },
+ "clawCodeRoot": {
+ "label": "Claw Code root",
+ "placeholder": "/home/user/.config/openclaw/.staging/claw-code",
+ "help": "Staged ultraworkers/claw-code checkout used by summary/manifest/commands/tools/route/bootstrap actions",
+ "advanced": true
+ },
  "pythonPath": {
  "label": "Python binary",
  "placeholder": "python3",
+ "advanced": true
+ },
+ "allowBash": {
+ "label": "Allow bash",
+ "help": "Enable bash execution for claw_bash and action=bash. Keep off unless you explicitly trust the session.",
  "advanced": true
  }
  }
