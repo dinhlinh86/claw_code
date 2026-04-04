@@ -24,7 +24,7 @@
  },
  "clawCodeRoot": {
  "type": "string",
- "description": "Absolute path to the staged ultraworkers/claw-code checkout used for Python CLI bridge actions"
+ "description": "Absolute path to a compatible local claw-code workspace used for Python CLI bridge actions"
  },
  "pythonPath": {
  "type": "string",
