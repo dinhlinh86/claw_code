@@ -1,8 +1,8 @@
 {
  "id": "claw-code",
  "name": "Claw Code",
- "description": "Coding agent harness — BashTool, FileReadTool, FileEditTool and full tool pool from the claw-code Python workspace",
- "version": "2.0.0",
+ "description": "OpenClaw-native bridge into the staged claw-code workspace with a small everyday surface plus deeper debug/maintainer actions",
+ "version": "3.0.0",
  "contracts": {
  "tools": [
  "claw_code",

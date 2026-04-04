@@ -1,6 +1,6 @@
 {
  "name": "claw-code",
- "version": "2.0.0",
+ "version": "3.0.0",
  "description": "Claw Code harness tools for OpenClaw",
  "type": "module",
  "main": "dist/index.js",

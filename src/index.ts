@@ -242,16 +242,20 @@ export default definePluginEntry({
  name: "claw_code",
  label: "Claw Code",
  description:
- "Unified claw-code tool. Set action to one of: bash, read, edit, glob, grep, ls, summary, manifest, commands, tools, route, bootstrap, show-command, show-tool. File ops route to claw_* helpers; integration actions bridge into python -m src.main inside the staged claw-code workspace.",
+ "Unified claw-code tool. Everyday actions: summary, route, bootstrap, read, grep, ls, edit. Deep bridge actions: manifest, setup-report, command-graph, tool-pool, bootstrap-graph, parity-audit, flush-transcript, turn-loop, load-session, exec-command, exec-tool. Debug/maintainer actions: commands, tools, show-command, show-tool, glob, bash.",
  parameters: Type.Object({
- action: Type.String({ description: "One of: bash, read, edit, glob, grep, ls" }),
+ action: Type.String({ description: "One of: bash, read, edit, glob, grep, ls, summary, manifest, setup-report, command-graph, tool-pool, bootstrap-graph, parity-audit, flush-transcript, commands, tools, route, bootstrap, turn-loop, load-session, exec-command, exec-tool, show-command, show-tool" }),
  path: Type.Optional(Type.String({ description: "Absolute or workspace-relative path" })),
  command: Type.Optional(Type.String({ description: "Shell command for action=bash" })),
  cwd: Type.Optional(Type.String({ description: "Working directory for action=bash or action=glob" })),
- prompt: Type.Optional(Type.String({ description: "Prompt payload for action=route or action=bootstrap" })),
- name: Type.Optional(Type.String({ description: "Exact command/tool name for action=show-command or action=show-tool" })),
+ prompt: Type.Optional(Type.String({ description: "Prompt payload for action=route, action=bootstrap, action=turn-loop, action=exec-command, or action=flush-transcript" })),
+ name: Type.Optional(Type.String({ description: "Exact command/tool name for action=show-command, action=show-tool, action=exec-command, or action=exec-tool" })),
+ payload: Type.Optional(Type.String({ description: "Payload string for action=exec-tool" })),
+ session_id: Type.Optional(Type.String({ description: "Session id for action=load-session" })),
  query: Type.Optional(Type.String({ description: "Query filter for action=commands or action=tools" })),
- limit: Type.Optional(Type.Number({ description: "Optional result limit for action=commands, action=tools, action=route, or action=bootstrap" })),
+ limit: Type.Optional(Type.Number({ description: "Optional result limit for action=commands, action=tools, action=route, action=bootstrap, or action=turn-loop" })),
+ max_turns: Type.Optional(Type.Number({ description: "Maximum turns for action=turn-loop" })),
+ structured_output: Type.Optional(Type.Boolean({ description: "Enable structured output for action=turn-loop" })),
  start_line: Type.Optional(Type.Number({ description: "Start line (1-indexed) for action=read" })),
  end_line: Type.Optional(Type.Number({ description: "End line (1-indexed, inclusive) for action=read" })),
  old_string: Type.Optional(Type.String({ description: "Exact string to replace for action=edit" })),
@@ -312,6 +316,30 @@ export default definePluginEntry({
   const result = await runClawCodeCli(["manifest"], config);
   return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
  }
+ case "setup-report": {
+  const result = await runClawCodeCli(["setup-report"], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
+ }
+ case "command-graph": {
+  const result = await runClawCodeCli(["command-graph"], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
+ }
+ case "tool-pool": {
+  const result = await runClawCodeCli(["tool-pool"], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
+ }
+ case "bootstrap-graph": {
+  const result = await runClawCodeCli(["bootstrap-graph"], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
+ }
+ case "parity-audit": {
+  const result = await runClawCodeCli(["parity-audit"], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
+ }
+ case "flush-transcript": {
+  const result = await runClawCodeCli(["flush-transcript", requireString(params.prompt, "prompt")], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config) });
+ }
  case "commands": {
   const args = ["commands"];
   if (params.limit !== undefined) {
@@ -361,6 +389,43 @@ export default definePluginEntry({
   }
   const result = await runClawCodeCli(args, config);
   return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), limit: params.limit ?? null });
+ }
+ case "turn-loop": {
+  const args = ["turn-loop", requireString(params.prompt, "prompt")];
+  if (params.limit !== undefined) {
+   args.push("--limit", String(Math.trunc(params.limit)));
+  }
+  if (params.max_turns !== undefined) {
+   args.push("--max-turns", String(Math.trunc(params.max_turns)));
+  }
+  if (params.structured_output) {
+   args.push("--structured-output");
+  }
+  const result = await runClawCodeCli(args, config);
+  return textResult(result, {
+   action,
+   clawCodeRoot: getClawCodeRoot(config),
+   limit: params.limit ?? null,
+   maxTurns: params.max_turns ?? null,
+   structuredOutput: params.structured_output ?? false,
+  });
+ }
+ case "load-session": {
+  const sessionId = requireString(params.session_id, "session_id");
+  const result = await runClawCodeCli(["load-session", sessionId], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), sessionId });
+ }
+ case "exec-command": {
+  const commandName = requireString(params.name, "name");
+  const prompt = requireString(params.prompt, "prompt");
+  const result = await runClawCodeCli(["exec-command", commandName, prompt], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), name: commandName });
+ }
+ case "exec-tool": {
+  const toolName = requireString(params.name, "name");
+  const payload = requireString(params.payload, "payload");
+  const result = await runClawCodeCli(["exec-tool", toolName, payload], config);
+  return textResult(result, { action, clawCodeRoot: getClawCodeRoot(config), name: toolName });
  }
  case "show-command": {
   const result = await runClawCodeCli(["show-command", requireString(params.name, "name")], config);

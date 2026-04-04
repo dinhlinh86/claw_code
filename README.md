@@ -13,22 +13,37 @@ and keeps the underlying sub-tools for compatibility/debug:
 - `claw_grep`
 - `claw_ls`
 
-The unified `claw_code` tool accepts:
+The unified `claw_code` tool currently accepts:
 
-- `action=bash`
-- `action=read`
-- `action=edit`
-- `action=glob`
-- `action=grep`
-- `action=ls`
+### Everyday actions
 - `action=summary`
-- `action=manifest`
-- `action=commands`
-- `action=tools`
 - `action=route`
 - `action=bootstrap`
+- `action=read`
+- `action=grep`
+- `action=ls`
+- `action=edit`
+
+### Runtime / deep bridge actions
+- `action=manifest`
+- `action=setup-report`
+- `action=command-graph`
+- `action=tool-pool`
+- `action=bootstrap-graph`
+- `action=parity-audit`
+- `action=flush-transcript`
+- `action=turn-loop`
+- `action=load-session`
+- `action=exec-command`
+- `action=exec-tool`
+
+### Debug / maintainer actions
+- `action=commands`
+- `action=tools`
 - `action=show-command`
 - `action=show-tool`
+- `action=glob`
+- `action=bash`
 
 ## What it does
 
@@ -38,6 +53,11 @@ This plugin gives OpenClaw a coding/file-ops tool surface backed by the staged P
 
 It is designed so users can mostly say "use `claw_code`" instead of remembering many separate tools.
 
+Canonical idea for V3:
+- `claw_code` is the main surface
+- everyday usage should stay small and easy to remember
+- debug/maintainer actions remain available, but are not the default learning path for normal users
+
 ## Integration status
 
 Current architecture is intentionally hybrid:
@@ -45,10 +65,20 @@ Current architecture is intentionally hybrid:
 - **Bridged into the staged `claw-code` Python workspace** via `python -m src.main ...`:
   - `summary`
   - `manifest`
+  - `setup-report`
+  - `command-graph`
+  - `tool-pool`
+  - `bootstrap-graph`
+  - `parity-audit`
+  - `flush-transcript`
   - `commands`
   - `tools`
   - `route`
   - `bootstrap`
+  - `turn-loop`
+  - `load-session`
+  - `exec-command`
+  - `exec-tool`
   - `show-command`
   - `show-tool`
 - **Still handled locally inside this plugin for compatibility/dev speed**:
@@ -176,17 +206,50 @@ openclaw gateway restart
 
 ## Usage
 
-### Preferred: unified tool
+### Everyday usage (recommended)
 
-Examples:
+This is the normal learning path for users.
 
 ```text
-Use claw_code with action=ls path=/home/me/project
+Use claw_code with action=summary
+Use claw_code with action=route prompt="review auth tool routing" limit=3
+Use claw_code with action=bootstrap prompt="review auth tool routing" limit=3
 Use claw_code with action=read path=README.md
-Use claw_code with action=bash command="git status" cwd=/home/me/project
-Use claw_code with action=glob pattern="**/*.ts" cwd=/home/me/project
-Use claw_code with action=grep pattern="claw_code" path=/home/me/project
-Use claw_code with action=edit path=file.txt old_string="foo" new_string="bar"
+Use claw_code with action=grep pattern="McpAuthTool" path=.
+```
+
+Think of the core everyday actions like this:
+- `summary` = nhìn tổng quan repo/workspace
+- `route` = xem prompt này nên được map đi đâu
+- `bootstrap` = dựng report kiểu runtime bắt đầu xử lý
+- `review` = intent hằng ngày; hiện map qua `route` + `bootstrap` + `read/grep`
+- `search` = intent hằng ngày; hiện map qua `grep` + `ls` + `read`
+- `read` / `grep` / `ls` / `edit` = file-ops hằng ngày
+
+### Debug usage
+
+These are useful when inspecting the mirrored inventory or validating bridge behavior, but they are not the first surface normal users should learn.
+
+```text
+Use claw_code with action=commands limit=10
+Use claw_code with action=tools limit=10
+Use claw_code with action=show-command name="advisor"
+Use claw_code with action=show-tool name="McpAuthTool"
+Use claw_code with action=command-graph
+Use claw_code with action=tool-pool
+Use claw_code with action=parity-audit
+```
+
+### Maintainer usage
+
+These are mainly for plugin maintainers, deep bridge validation, or controlled runtime experiments.
+
+```text
+Use claw_code with action=turn-loop prompt="review auth tool routing" limit=2 max_turns=2
+Use claw_code with action=exec-command name="advisor" prompt="review auth tool routing"
+Use claw_code with action=exec-tool name="McpAuthTool" payload="review auth tool routing"
+Use claw_code with action=flush-transcript prompt="review auth tool routing"
+Use claw_code with action=load-session session_id="..."
 ```
 
 ### Action reference
@@ -251,6 +314,81 @@ Render the staged claw-code workspace summary via `python -m src.main summary`.
 
 Render the staged claw-code workspace manifest.
 
+#### `action=setup-report`
+
+Render the staged setup/prefetch report from the mirrored Python workspace.
+
+#### `action=command-graph`
+
+Show the mirrored command graph summary.
+
+#### `action=tool-pool`
+
+Show the assembled mirrored tool pool.
+
+#### `action=bootstrap-graph`
+
+Show the mirrored bootstrap/runtime graph stages.
+
+#### `action=parity-audit`
+
+Run the mirrored parity audit against the local archive snapshot when available.
+
+#### `action=flush-transcript`
+
+Fields:
+
+- `prompt` required
+
+Note:
+
+- maintainer usage; persists a temporary mirrored session transcript
+
+#### `action=turn-loop`
+
+Fields:
+
+- `prompt` required
+- `limit` optional
+- `max_turns` optional
+- `structured_output` optional
+
+Note:
+
+- maintainer usage; useful for deeper runtime-loop inspection
+
+#### `action=load-session`
+
+Fields:
+
+- `session_id` required
+
+Note:
+
+- maintainer usage; loads a previously persisted mirrored session
+
+#### `action=exec-command`
+
+Fields:
+
+- `name` required
+- `prompt` required
+
+Note:
+
+- maintainer usage; executes a mirrored command shim by exact name
+
+#### `action=exec-tool`
+
+Fields:
+
+- `name` required
+- `payload` required
+
+Note:
+
+- maintainer usage; executes a mirrored tool shim by exact name
+
 #### `action=commands`
 
 Fields:
@@ -260,6 +398,10 @@ Fields:
 - `no_plugin_commands` optional
 - `no_skill_commands` optional
 
+Note:
+
+- debug / maintainer usage; not the recommended first surface for normal users
+
 #### `action=tools`
 
 Fields:
@@ -268,6 +410,10 @@ Fields:
 - `query` optional
 - `simple_mode` optional
 - `no_mcp` optional
+
+Note:
+
+- debug / maintainer usage; use this when you want to inspect mirrored tool inventory
 
 #### `action=route`
 
@@ -288,6 +434,10 @@ Fields:
 Fields:
 
 - `name` required
+
+Note:
+
+- debug / maintainer usage
 
 #### `action=show-tool`
 
@@ -375,20 +525,20 @@ This plugin wraps a staged local checkout of:
 
 and exposes it as a native OpenClaw plugin.
 
-## Release note — v2.0.0
+## Release note — v3.0.0
 
-- Added a real Python CLI bridge into the staged `ultraworkers/claw-code` workspace for `summary`, `manifest`, `commands`, `tools`, `route`, `bootstrap`, `show-command`, and `show-tool`.
-- Pinned the OpenClaw dependency to `2026.3.28` for better install stability.
-- Hardened local file operations so paths stay inside `workspaceRoot`.
-- Disabled bash by default behind `allowBash=true`.
-- Added automated tests for bridge actions, path sandboxing, read/edit behavior, and bash gating.
+- Completed the V3 milestone: copy the core bridge from `ultraworkers/claw-code` and learn the user-facing surface from `oh-my-claudecode`.
+- Added deeper bridge actions for runtime/session work: `turn-loop`, `load-session`, `exec-command`, `exec-tool`.
+- Added six more mirrored core actions: `setup-report`, `command-graph`, `tool-pool`, `bootstrap-graph`, `parity-audit`, `flush-transcript`.
+- Reshaped documentation into `everyday usage`, `debug usage`, and `maintainer usage` while keeping compatibility with existing actions.
+- Test suite currently passes 18/18.
 
 ## Prompt for another OpenClaw to install or update this plugin
 
 Use this prompt with another OpenClaw agent:
 
 ```text
-Update or install the OpenClaw plugin `claw-code` from https://github.com/dinhlinh86/claw_code to version `v2.0.0`.
+Update or install the OpenClaw plugin `claw-code` from https://github.com/dinhlinh86/claw_code to version `v3.0.0`.
 
 Requirements:
 - stage `ultraworkers/claw-code` locally if it is missing
@@ -397,7 +547,7 @@ Requirements:
 
 Do these steps:
 1. Clone or update `dinhlinh86/claw_code`
-2. Checkout tag `v2.0.0`
+2. Checkout tag `v3.0.0`
 3. Run `npm install` and `npm test`
 4. Install/link the plugin into OpenClaw
 5. Configure `plugins.entries.claw-code.config` with:
@@ -409,7 +559,7 @@ Do these steps:
 7. Restart the gateway
 8. Verify with:
    - `openclaw plugins inspect claw-code --json`
-   - one smoke test using `claw_code action=summary`
+   - smoke tests using `claw_code action=summary`, `action=route`, and `action=bootstrap`
 
 Return a concise report with:
 - installed version
