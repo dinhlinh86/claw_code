@@ -49,7 +49,7 @@
  "clawCodeRoot": {
  "label": "Claw Code root",
  "placeholder": "/home/user/.config/openclaw/.staging/claw-code",
- "help": "Staged ultraworkers/claw-code checkout used by summary/manifest/commands/tools/route/bootstrap actions",
+ "help": "Compatible local claw-code workspace (your fork, vendored snapshot, or mounted mirror) used by deep bridge actions",
  "advanced": true
  },
  "pythonPath": {

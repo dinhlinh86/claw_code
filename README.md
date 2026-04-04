@@ -115,6 +115,9 @@ Suggested staging path:
 
 ## Install
 
+The plugin itself only requires **this repository**.
+You do **not** need to clone the upstream `ultraworkers/claw-code` repository specifically.
+
 ### 1) Clone the repo
 
 ```bash
@@ -205,6 +208,27 @@ Why `alsoAllow` instead of `allow`?
 ```bash
 openclaw gateway restart
 ```
+
+## Docker note
+
+Yes — this plugin can run in Docker **if** the container has:
+
+- Node.js 22+
+- Python 3.10+
+- OpenClaw
+- a writable `workspaceRoot` volume
+- a compatible `clawCodeRoot` mounted into the container if you want deep bridge actions
+
+Recommended Docker pattern:
+
+- mount your OpenClaw workspace into the container
+- mount a compatible claw-code workspace that **you control** into the container
+- point `clawCodeRoot` at that mounted path
+
+So the answer is:
+- **plugin install in Docker:** yes
+- **deep bridge actions in Docker:** also yes, as long as the compatible workspace is mounted and Python is available
+- **need to clone the upstream repo directly:** no
 
 ## Usage
 
