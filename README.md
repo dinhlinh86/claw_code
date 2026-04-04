@@ -47,6 +47,8 @@ The unified `claw_code` tool currently accepts:
 
 ## What it does
 
+Public roadmap: see [`ROADMAP.md`](./ROADMAP.md).
+
 This plugin gives OpenClaw a coding/file-ops tool surface backed by the staged Python workspace from:
 
 - <https://github.com/ultraworkers/claw-code>
