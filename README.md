@@ -319,7 +319,7 @@ openclaw plugins doctor
 
 ```bash
 openclaw agent --session-id debug-claw-code-verify \
-  --message 'Use tool claw_code. First action=ls path=/tmp. Then action=bash command="printf ok". Return only LS_OK=yes/no and BASH=<output>.' \
+  --message 'Use tool claw_code. First action=summary. Then reply only TOOL_OK=yes/no and HEAD=<first heading line>.' \
   --thinking minimal \
   --timeout 120 \
   --json
@@ -374,3 +374,47 @@ This plugin wraps a staged local checkout of:
 - <https://github.com/ultraworkers/claw-code>
 
 and exposes it as a native OpenClaw plugin.
+
+## Release note — v2.0.0
+
+- Added a real Python CLI bridge into the staged `ultraworkers/claw-code` workspace for `summary`, `manifest`, `commands`, `tools`, `route`, `bootstrap`, `show-command`, and `show-tool`.
+- Pinned the OpenClaw dependency to `2026.3.28` for better install stability.
+- Hardened local file operations so paths stay inside `workspaceRoot`.
+- Disabled bash by default behind `allowBash=true`.
+- Added automated tests for bridge actions, path sandboxing, read/edit behavior, and bash gating.
+
+## Prompt for another OpenClaw to install or update this plugin
+
+Use this prompt with another OpenClaw agent:
+
+```text
+Update or install the OpenClaw plugin `claw-code` from https://github.com/dinhlinh86/claw_code to version `v2.0.0`.
+
+Requirements:
+- stage `ultraworkers/claw-code` locally if it is missing
+- use `allowBash=false`
+- keep file operations inside the configured workspace root
+
+Do these steps:
+1. Clone or update `dinhlinh86/claw_code`
+2. Checkout tag `v2.0.0`
+3. Run `npm install` and `npm test`
+4. Install/link the plugin into OpenClaw
+5. Configure `plugins.entries.claw-code.config` with:
+   - `workspaceRoot`
+   - `clawCodeRoot`
+   - `pythonPath=python3`
+   - `allowBash=false`
+6. Ensure the tool policy allows `claw_code`
+7. Restart the gateway
+8. Verify with:
+   - `openclaw plugins inspect claw-code --json`
+   - one smoke test using `claw_code action=summary`
+
+Return a concise report with:
+- installed version
+- plugin path
+- configured `clawCodeRoot`
+- smoke test result
+- anything still broken
+```
