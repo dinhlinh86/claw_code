@@ -1,66 +1,66 @@
 {
- "id": "claw-code",
- "name": "Claw Code",
- "description": "OpenClaw-native bridge into the staged claw-code workspace with a small everyday surface plus deeper debug/maintainer actions",
- "version": "3.0.0",
- "contracts": {
- "tools": [
- "claw_code",
- "claw_bash",
- "claw_file_read",
- "claw_file_edit",
- "claw_glob",
- "claw_grep",
- "claw_ls"
- ]
- },
- "configSchema": {
- "type": "object",
- "additionalProperties": false,
- "properties": {
- "workspaceRoot": {
- "type": "string",
- "description": "Absolute path to the default workspace directory"
- },
- "clawCodeRoot": {
- "type": "string",
- "description": "Absolute path to a compatible local claw-code workspace used for Python CLI bridge actions"
- },
- "pythonPath": {
- "type": "string",
- "description": "Path to python3 binary (default: python3)"
- },
- "allowBash": {
- "type": "boolean",
- "description": "If true, enable bash execution for action=bash and claw_bash. Default: false"
- },
- "enableAllTools": {
- "type": "boolean",
- "description": "If true, register all tools from claw-code tool pool (default: false)"
- }
- }
- },
- "uiHints": {
- "workspaceRoot": {
- "label": "Workspace root",
- "placeholder": "/home/user/projects",
- "help": "Default directory for file operations"
- },
- "clawCodeRoot": {
- "label": "Claw Code root",
- "placeholder": "/home/user/.config/openclaw/.staging/claw-code",
- "help": "Compatible local claw-code workspace (your fork, vendored snapshot, or mounted mirror) used by deep bridge actions",
- "advanced": true
- },
- "pythonPath": {
- "label": "Python binary",
- "placeholder": "python3",
- "advanced": true
- },
- "allowBash": {
- "label": "Allow bash",
- "help": "Enable bash execution for claw_bash and action=bash. Keep off unless you explicitly trust the session.",
- "advanced": true
- }
- }
+  "id": "claw-code",
+  "name": "Claw Code",
+  "description": "OpenClaw-native bridge plugin with daily surface actions, health checks, session visibility, and compatibility tools",
+  "version": "4.0.0",
+  "contracts": {
+    "tools": [
+      "claw_code",
+      "claw_bash",
+      "claw_file_read",
+      "claw_file_edit",
+      "claw_glob",
+      "claw_grep",
+      "claw_ls"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "workspaceRoot": {
+        "type": "string",
+        "description": "Absolute path to the default workspace directory"
+      },
+      "clawCodeRoot": {
+        "type": "string",
+        "description": "Absolute path to a compatible local claw-code workspace used for Python CLI bridge actions"
+      },
+      "pythonPath": {
+        "type": "string",
+        "description": "Path to python3 binary (default: python3)"
+      },
+      "allowBash": {
+        "type": "boolean",
+        "description": "If true, enable bash execution for action=bash and claw_bash. Default: false"
+      },
+      "enableAllTools": {
+        "type": "boolean",
+        "description": "Reserved for future tool-pool registration behavior"
+      }
+    }
+  },
+  "uiHints": {
+    "workspaceRoot": {
+      "label": "Workspace root",
+      "placeholder": "/home/user/projects",
+      "help": "Default directory for file operations"
+    },
+    "clawCodeRoot": {
+      "label": "Claw Code root",
+      "placeholder": "/home/user/.config/openclaw/.staging/claw-code",
+      "help": "Compatible local claw-code workspace used by deep bridge actions",
+      "advanced": true
+    },
+    "pythonPath": {
+      "label": "Python binary",
+      "placeholder": "python3",
+      "advanced": true
+    },
+    "allowBash": {
+      "label": "Allow bash",
+      "help": "Enable bash execution for claw_bash and action=bash. Keep off unless you explicitly trust the session.",
+      "advanced": true
+    }
+  }
 }

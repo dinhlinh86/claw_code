@@ -1,25 +1,25 @@
 {
- "name": "claw-code",
- "version": "3.0.0",
- "description": "Claw Code harness tools for OpenClaw",
- "type": "module",
- "main": "dist/index.js",
- "scripts": {
-  "build": "tsc",
-  "dev": "tsc --watch",
-  "test": "npm run build && node --test test/*.test.mjs"
- },
- "openclaw": {
-  "extensions": [
-   "./dist/index.js"
-  ]
- },
- "dependencies": {
-  "@sinclair/typebox": "^0.34.49",
-  "openclaw": "2026.3.28"
- },
- "devDependencies": {
-  "@types/node": "^22.0.0",
-  "typescript": "^5.4.0"
- }
+  "name": "claw-code",
+  "version": "4.0.0",
+  "description": "Claw Code V4 modular OpenClaw bridge plugin with daily surface, session visibility, and maintainer helpers",
+  "type": "module",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "openclaw": {
+    "extensions": [
+      "./dist/index.js"
+    ]
+  },
+  "dependencies": {
+    "@sinclair/typebox": "^0.34.49",
+    "openclaw": "2026.3.28"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "^5.4.0"
+  }
 }

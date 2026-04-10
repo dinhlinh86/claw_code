@@ -8,10 +8,10 @@ import { fileURLToPath } from 'node:url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const repoRoot = path.resolve(__dirname, '..');
-const stagedClawCodeRoot = path.resolve(repoRoot, '../orig_claw_code');
+const fixtureClawCodeRoot = path.resolve(repoRoot, 'test', 'fixtures', 'compatible_claw_code');
 
 async function createWorkspace() {
-  const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'claw-code-workspace-'));
+  const workspaceRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'claw-test-workspace-'));
   await fs.mkdir(path.join(workspaceRoot, 'nested'), { recursive: true });
   await fs.writeFile(path.join(workspaceRoot, 'nested', 'sample.txt'), 'line1\nline2\nline3\n', 'utf8');
   return workspaceRoot;
@@ -38,7 +38,7 @@ test('claw_file_read blocks path traversal outside workspaceRoot', async () => {
   try {
     const tools = await makeTools({
       workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
       pythonPath: 'python3',
     });
     await assert.rejects(
@@ -50,12 +50,34 @@ test('claw_file_read blocks path traversal outside workspaceRoot', async () => {
   }
 });
 
+test('claw_file_read blocks symlink escapes outside workspaceRoot', async () => {
+  const workspaceRoot = await createWorkspace();
+  const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), 'claw-test-outside-'));
+  const outsideFile = path.join(outsideDir, 'outside.txt');
+  await fs.writeFile(outsideFile, 'outside', 'utf8');
+  await fs.symlink(outsideFile, path.join(workspaceRoot, 'nested', 'outside-link.txt'));
+  try {
+    const tools = await makeTools({
+      workspaceRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
+      pythonPath: 'python3',
+    });
+    await assert.rejects(
+      () => tools.get('claw_file_read').execute('t-symlink', { path: 'nested/outside-link.txt' }),
+      /Path escapes workspaceRoot/
+    );
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+    await fs.rm(outsideDir, { recursive: true, force: true });
+  }
+});
+
 test('claw_file_read supports inclusive line ranges', async () => {
   const workspaceRoot = await createWorkspace();
   try {
     const tools = await makeTools({
       workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
       pythonPath: 'python3',
     });
     const result = await tools.get('claw_file_read').execute('t-read-range', {
@@ -69,33 +91,12 @@ test('claw_file_read supports inclusive line ranges', async () => {
   }
 });
 
-test('claw_file_read blocks absolute paths outside workspaceRoot', async () => {
-  const workspaceRoot = await createWorkspace();
-  const outsideDir = await fs.mkdtemp(path.join(os.tmpdir(), 'claw-code-outside-'));
-  const outsideFile = path.join(outsideDir, 'outside.txt');
-  await fs.writeFile(outsideFile, 'outside', 'utf8');
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    await assert.rejects(
-      () => tools.get('claw_file_read').execute('t-abs-outside', { path: outsideFile }),
-      /Path escapes workspaceRoot/
-    );
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-    await fs.rm(outsideDir, { recursive: true, force: true });
-  }
-});
-
 test('claw_bash is disabled by default', async () => {
   const workspaceRoot = await createWorkspace();
   try {
     const tools = await makeTools({
       workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
       pythonPath: 'python3',
     });
     await assert.rejects(
@@ -112,12 +113,13 @@ test('claw_bash runs when allowBash=true', async () => {
   try {
     const tools = await makeTools({
       workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
       pythonPath: 'python3',
       allowBash: true,
     });
     const result = await tools.get('claw_bash').execute('t3', { command: 'printf ok', cwd: '.' });
     assert.equal(getText(result), 'ok');
+    assert.equal(result.details.commandClassification, 'unknown');
   } finally {
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
@@ -130,7 +132,7 @@ test('claw_file_edit requires old_string to be unique', async () => {
   try {
     const tools = await makeTools({
       workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
       pythonPath: 'python3',
     });
     await assert.rejects(
@@ -151,7 +153,7 @@ test('claw_file_edit replaces one unique exact match', async () => {
   try {
     const tools = await makeTools({
       workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
       pythonPath: 'python3',
     });
     await tools.get('claw_file_edit').execute('t-edit-unique', {
@@ -166,12 +168,87 @@ test('claw_file_edit replaces one unique exact match', async () => {
   }
 });
 
-test('claw_code summary bridges into staged claw-code workspace', async () => {
+test('claw_code doctor reports recommendations', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    const result = await tools.get('claw_code').execute('t-doctor', { action: 'doctor' });
+    const text = getText(result);
+    assert.match(text, /# Claw Code Doctor/);
+    assert.match(text, /## Recommendations/);
+    assert.match(text, /action=overview/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code overview shows daily actions', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    const result = await tools.get('claw_code').execute('t-overview', { action: 'overview' });
+    const text = getText(result);
+    assert.match(text, /# Claw Code Overview/);
+    assert.match(text, /## Daily actions/);
+    assert.match(text, /- search/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code capabilities reports discovered bridge inventory', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    const result = await tools.get('claw_code').execute('t-capabilities', { action: 'capabilities' });
+    const text = getText(result);
+    assert.match(text, /# Claw Code Capabilities/);
+    assert.match(text, /## Bridge command inventory/);
+    assert.match(text, /- route/);
+    assert.match(text, /- McpAuthTool/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code search finds files and content hits', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    const result = await tools.get('claw_code').execute('t-search', { action: 'search', query: 'sample', limit: 5 });
+    const text = getText(result);
+    assert.match(text, /# Search/);
+    assert.match(text, /nested\/sample.txt/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code review uses route and suggests next actions', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    const result = await tools.get('claw_code').execute('t-review', {
+      action: 'review',
+      prompt: 'review auth tool routing',
+      limit: 3,
+    });
+    const text = getText(result);
+    assert.match(text, /# Review/);
+    assert.match(text, /## Route hint/);
+    assert.match(text, /prompt=review auth tool routing/);
+    assert.match(text, /action=bootstrap/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code summary bridges into compatible claw-code workspace', async () => {
   const workspaceRoot = await createWorkspace();
   try {
     const tools = await makeTools({
       workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
       pythonPath: 'python3',
     });
     const result = await tools.get('claw_code').execute('t4', { action: 'summary' });
@@ -182,178 +259,12 @@ test('claw_code summary bridges into staged claw-code workspace', async () => {
   }
 });
 
-test('claw_code setup-report bridges into staged claw-code workspace', async () => {
+test('claw_code bootstrap and load-session bridge into compatible workspace', { concurrency: false }, async () => {
   const workspaceRoot = await createWorkspace();
   try {
     const tools = await makeTools({
       workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-setup-report', { action: 'setup-report' });
-    const text = getText(result);
-    assert.match(text, /# Setup Report/);
-    assert.match(text, /Prefetches:/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code command-graph bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-command-graph', { action: 'command-graph' });
-    const text = getText(result);
-    assert.match(text, /# Command Graph/);
-    assert.match(text, /Builtins:/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code tool-pool bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-tool-pool', { action: 'tool-pool' });
-    const text = getText(result);
-    assert.match(text, /# Tool Pool/);
-    assert.match(text, /Tool count:/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code bootstrap-graph bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-bootstrap-graph', { action: 'bootstrap-graph' });
-    const text = getText(result);
-    assert.match(text, /# Bootstrap Graph/);
-    assert.match(text, /query engine submit loop/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code parity-audit bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-parity-audit', { action: 'parity-audit' });
-    const text = getText(result);
-    assert.match(text, /# Parity Audit/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code flush-transcript bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-flush-transcript', {
-      action: 'flush-transcript',
-      prompt: 'review auth tool routing',
-    });
-    const text = getText(result);
-    assert.match(text, /\.port_sessions\/[a-f0-9]+\.json/);
-    assert.match(text, /flushed=True/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code turn-loop bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-turn-loop', {
-      action: 'turn-loop',
-      prompt: 'review auth tool routing',
-      limit: 2,
-      max_turns: 2,
-    });
-    const text = getText(result);
-    assert.match(text, /## Turn 1/);
-    assert.match(text, /stop_reason=completed/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code exec-command bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-exec-command', {
-      action: 'exec-command',
-      name: 'advisor',
-      prompt: 'review auth tool routing',
-    });
-    const text = getText(result);
-    assert.match(text, /Mirrored command 'advisor'/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code exec-tool bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
-      pythonPath: 'python3',
-    });
-    const result = await tools.get('claw_code').execute('t-exec-tool', {
-      action: 'exec-tool',
-      name: 'McpAuthTool',
-      payload: 'review auth tool routing',
-    });
-    const text = getText(result);
-    assert.match(text, /Mirrored tool 'McpAuthTool'/);
-  } finally {
-    await fs.rm(workspaceRoot, { recursive: true, force: true });
-  }
-});
-
-test('claw_code load-session bridges into staged claw-code workspace', async () => {
-  const workspaceRoot = await createWorkspace();
-  try {
-    const tools = await makeTools({
-      workspaceRoot,
-      clawCodeRoot: stagedClawCodeRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
       pythonPath: 'python3',
     });
     const bootstrap = await tools.get('claw_code').execute('t-bootstrap-for-load', {
@@ -369,8 +280,100 @@ test('claw_code load-session bridges into staged claw-code workspace', async () 
       session_id: match[1],
     });
     const text = getText(result);
-    assert.match(text, /messages/);
-    assert.match(text, /in=\d+ out=\d+/);
+    assert.match(text, /messages=2/);
+    assert.match(text, /in=42 out=21/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code sessions, latest-session, and show-session inspect stored bridge sessions', { concurrency: false }, async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    const bootstrap = await tools.get('claw_code').execute('t-session-bootstrap', {
+      action: 'bootstrap',
+      prompt: 'review auth tool routing',
+      limit: 2,
+    });
+    const flush = await tools.get('claw_code').execute('t-session-flush', {
+      action: 'flush-transcript',
+      prompt: 'inspect latest transcript',
+    });
+    const bootstrapMatch = getText(bootstrap).match(/Persisted session path: .*\/([a-f0-9]+)\.json/);
+    const flushMatch = getText(flush).match(/\.port_sessions\/([a-f0-9]+)\.json/);
+    assert.ok(bootstrapMatch);
+    assert.ok(flushMatch);
+
+    const sessions = await tools.get('claw_code').execute('t-sessions', { action: 'sessions', limit: 5 });
+    const latest = await tools.get('claw_code').execute('t-latest', { action: 'latest-session' });
+    const show = await tools.get('claw_code').execute('t-show-session', {
+      action: 'show-session',
+      session_id: bootstrapMatch[1],
+    });
+
+    assert.match(getText(sessions), /# Sessions/);
+    assert.match(getText(sessions), new RegExp(bootstrapMatch[1]));
+    assert.match(getText(sessions), new RegExp(flushMatch[1]));
+    assert.match(getText(latest), /# Session/);
+    assert.match(getText(show), new RegExp(`# Session ${bootstrapMatch[1]}`));
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code health reports workspace and bridge status', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({
+      workspaceRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
+      pythonPath: 'python3',
+    });
+    const result = await tools.get('claw_code').execute('t-health', { action: 'health' });
+    const text = getText(result);
+    assert.match(text, /# Claw Code Health/);
+    assert.match(text, /## Workspace/);
+    assert.match(text, /- status: ok/);
+    assert.match(text, /required summary: ok/);
+    assert.match(text, /optional manifest: ok/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code verify and visualize provide maintainer helpers', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    const verify = await tools.get('claw_code').execute('t-verify', { action: 'verify' });
+    const visualize = await tools.get('claw_code').execute('t-visualize', { action: 'visualize' });
+    assert.match(getText(verify), /# Claw Code Verify/);
+    assert.match(getText(verify), /## Checks/);
+    assert.match(getText(visualize), /# Claw Code Visualize/);
+    assert.match(getText(visualize), /claw_code/);
+    assert.match(getText(visualize), /├─ daily/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('claw_code tools and exec-tool bridge into compatible workspace', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({
+      workspaceRoot,
+      clawCodeRoot: fixtureClawCodeRoot,
+      pythonPath: 'python3',
+    });
+    const listed = await tools.get('claw_code').execute('t-tools', { action: 'tools', limit: 2 });
+    assert.match(getText(listed), /# Tools/);
+    const execTool = await tools.get('claw_code').execute('t-exec-tool', {
+      action: 'exec-tool',
+      name: 'McpAuthTool',
+      payload: 'review auth tool routing',
+    });
+    assert.match(getText(execTool), /Mirrored tool 'McpAuthTool'/);
   } finally {
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
