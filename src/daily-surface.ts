@@ -33,6 +33,7 @@ export async function buildDoctorReport(config?: PluginConfig): Promise<string> 
     "## Status",
     `- workspace: ${workspace.ok ? "ok" : "error"}`,
     `- bridge: ${snapshot.bridge.ok ? "ok" : "degraded"}`,
+    `- bridge protocol: ${snapshot.bridge.protocolVersion ?? "unknown"} (supported: 1)`,
     `- sessions: ${snapshot.sessionStore.count}`,
     `- bash: ${isBashAllowed(config) ? "enabled" : "disabled"}`,
     "",

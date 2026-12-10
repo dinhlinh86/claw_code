@@ -9,18 +9,24 @@ export type BridgeCommandCheck = {
   message: string;
 };
 
+export const SUPPORTED_BRIDGE_PROTOCOL_VERSION = 1;
+
 export type BridgeProbeReport = {
   ok: boolean;
   configuredRoot: string;
   verifiedRoot?: string;
   pythonPath: string;
+  protocolVersion?: number;
   checks: BridgeCommandCheck[];
   discoveredCommands: string[];
   discoveredTools: string[];
   message?: string;
 };
 
-const REQUIRED_CHECKS: Array<{ name: string; args: string[] }> = [{ name: "summary", args: ["summary"] }];
+const REQUIRED_CHECKS: Array<{ name: string; args: string[] }> = [
+  { name: "protocol-version", args: ["protocol-version"] },
+  { name: "summary", args: ["summary"] },
+];
 const OPTIONAL_CHECKS: Array<{ name: string; args: string[] }> = [
   { name: "manifest", args: ["manifest"] },
   { name: "commands", args: ["commands"] },
@@ -55,6 +61,26 @@ export async function probeBridgeWorkspace(config?: PluginConfig): Promise<Bridg
       }),
     );
     const checks = [...requiredChecks, ...optionalChecks];
+    const protocolCheck = requiredChecks.find((check) => check.name === "protocol-version");
+    let protocolVersion: number | undefined;
+    if (protocolCheck?.ok) {
+      try {
+        const value = JSON.parse(protocolCheck.message) as { protocol_version?: unknown };
+        if (typeof value.protocol_version === "number" && Number.isInteger(value.protocol_version)) {
+          protocolVersion = value.protocol_version;
+        } else {
+          protocolCheck.ok = false;
+          protocolCheck.message = "Bridge protocol response is missing an integer protocol_version";
+        }
+      } catch {
+        protocolCheck.ok = false;
+        protocolCheck.message = "Bridge protocol response is not valid JSON";
+      }
+      if (protocolVersion !== undefined && protocolVersion !== SUPPORTED_BRIDGE_PROTOCOL_VERSION) {
+        protocolCheck.ok = false;
+        protocolCheck.message = `Unsupported bridge protocol ${protocolVersion}; expected ${SUPPORTED_BRIDGE_PROTOCOL_VERSION}`;
+      }
+    }
     const ok = requiredChecks.every((check) => check.ok);
     const commandInventory = optionalChecks.find((check) => check.name === "commands" && check.ok)?.message ?? "";
     const toolInventory = optionalChecks.find((check) => check.name === "tools" && check.ok)?.message ?? "";
@@ -64,6 +90,7 @@ export async function probeBridgeWorkspace(config?: PluginConfig): Promise<Bridg
       configuredRoot,
       verifiedRoot,
       pythonPath,
+      protocolVersion,
       checks,
       discoveredCommands: parseBulletInventory(commandInventory),
       discoveredTools: parseBulletInventory(toolInventory),

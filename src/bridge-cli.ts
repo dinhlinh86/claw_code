@@ -39,3 +39,22 @@ export async function probeBridgeCommand(
     return { ok: false, message: error.message };
   }
 }
+
+export type BridgeJsonEnvelope<T = unknown> = { protocol_version: number; ok: boolean; data?: T; error?: { code: string; message: string } };
+
+export async function runBridgeJson<T = unknown>(
+  action: string,
+  payload: Record<string, unknown> = {},
+  config?: PluginConfig,
+): Promise<BridgeJsonEnvelope<T>> {
+  const output = await runBridgeCli(["json-bridge", JSON.stringify({ protocol_version: 1, action, payload })], config);
+  let envelope: unknown;
+  try { envelope = JSON.parse(output); } catch {
+    throw new BridgeCompatibilityError("JSON bridge returned malformed JSON");
+  }
+  const value = envelope as Partial<BridgeJsonEnvelope<T>>;
+  if (value.protocol_version !== 1 || typeof value.ok !== "boolean") {
+    throw new BridgeCompatibilityError("JSON bridge returned an unsupported or invalid envelope");
+  }
+  return value as BridgeJsonEnvelope<T>;
+}

@@ -10,7 +10,7 @@ import { buildHealthReport } from "./health.js";
 import { textResult } from "./result.js";
 import { buildReviewReport, buildSearchReport } from "./search-review.js";
 import { runGlob, runGrep, runLs } from "./search-tools.js";
-import { buildLatestSessionReport, buildSessionsReport, buildShowSessionReport } from "./session-store.js";
+import { buildLatestSessionReport, buildSessionsReport, buildShowSessionReport, validateSessionId } from "./session-store.js";
 import { buildVerifyReport } from "./verify.js";
 import { buildVisualizeReport } from "./visualize.js";
 import {
@@ -262,7 +262,7 @@ export function createActionRegistry(config?: PluginConfig): Record<string, Acti
       });
     },
     "load-session": async (params) => {
-      const sessionId = requireString(params.session_id, "session_id");
+      const sessionId = validateSessionId(requireString(params.session_id, "session_id"));
       return bridgeTextResult("load-session", await runBridgeCli(["load-session", sessionId], config), config, {
         sessionId,
       });

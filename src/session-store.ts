@@ -2,6 +2,7 @@ import path from "node:path";
 import { promises as fs } from "node:fs";
 import { getResolvedClawCodeRoot, type PluginConfig } from "./config.js";
 import { getVerifiedClawCodeRoot } from "./bridge-cli.js";
+import { ValidationError, WorkspaceBoundaryError } from "./errors.js";
 
 export type StoredSession = {
   sessionId: string;
@@ -23,6 +24,13 @@ export type SessionStoreStatus = {
   latestSessionId?: string;
   message: string;
 };
+
+export function validateSessionId(sessionId: string): string {
+  if (sessionId.length < 1 || sessionId.length > 128 || !/^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(sessionId)) {
+    throw new ValidationError("Invalid session_id: use 1-128 ASCII letters, digits, dot, underscore, or hyphen; first character must be alphanumeric");
+  }
+  return sessionId;
+}
 
 async function getSessionStoreDir(config?: PluginConfig): Promise<string> {
   const clawCodeRoot = await getVerifiedClawCodeRoot(config);
@@ -100,12 +108,17 @@ export async function listStoredSessions(config?: PluginConfig, limit = 10): Pro
 }
 
 export async function getStoredSession(sessionId: string, config?: PluginConfig): Promise<StoredSession | null> {
+  validateSessionId(sessionId);
   const status = await getSessionStoreStatus(config);
   if (!status.ready || !status.exists) {
     return null;
   }
 
-  const filePath = path.join(status.path, `${sessionId}.json`);
+  const filePath = path.resolve(status.path, `${sessionId}.json`);
+  const relative = path.relative(status.path, filePath);
+  if (relative.startsWith("..") || path.isAbsolute(relative)) {
+    throw new WorkspaceBoundaryError("Session path escapes .port_sessions");
+  }
   const stat = await fs.stat(filePath).catch(() => null);
   if (!stat || !stat.isFile()) {
     return null;

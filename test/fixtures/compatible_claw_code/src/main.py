@@ -3,12 +3,15 @@ import json
 import os
 import sys
 from pathlib import Path
+from typing import Tuple
 
 ROOT = Path.cwd()
 SESSIONS_DIR = ROOT / ".port_sessions"
 SESSIONS_DIR.mkdir(exist_ok=True)
 
 COMMANDS = [
+    "protocol-version",
+    "json-bridge",
     "summary",
     "manifest",
     "setup-report",
@@ -52,7 +55,7 @@ def parse_option(args, name, default=None):
     return args[index + 1]
 
 
-def write_session(prompt: str, source: str) -> tuple[str, Path]:
+def write_session(prompt: str, source: str) -> Tuple[str, Path]:
     session_id = session_id_from_text(f"{source}:{prompt}")
     session_path = SESSIONS_DIR / f"{session_id}.json"
     payload = {
@@ -87,6 +90,22 @@ def main() -> int:
 
     command = args[0]
     rest = args[1:]
+
+    if command == "json-bridge":
+        try:
+            request = json.loads(rest[0] if rest else "{}")
+            if request.get("protocol_version") != 1:
+                print(json.dumps({"protocol_version": 1, "ok": False, "error": {"code": "unsupported_version", "message": "protocol_version must be 1"}}))
+                return 0
+            print(json.dumps({"protocol_version": 1, "ok": True, "data": {"action": request.get("action"), "payload": request.get("payload", {})}}))
+            return 0
+        except (TypeError, ValueError) as error:
+            print(json.dumps({"protocol_version": 1, "ok": False, "error": {"code": "invalid_request", "message": str(error)}}))
+            return 0
+
+    if command == "protocol-version":
+        print(json.dumps({"protocol_version": 1, "fixture": True}))
+        return 0
 
     if command == "summary":
         print("Python Porting Workspace Summary\n- fixture bridge ready")

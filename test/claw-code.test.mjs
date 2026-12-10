@@ -378,3 +378,63 @@ test('claw_code tools and exec-tool bridge into compatible workspace', async () 
     await fs.rm(workspaceRoot, { recursive: true, force: true });
   }
 });
+
+test('session actions reject traversal and unsafe session ids before filesystem or bridge access', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    for (const sessionId of ['../outside', '..', '/tmp/outside', 'nested/session', '.hidden', 'a'.repeat(129)]) {
+      await assert.rejects(
+        () => tools.get('claw_code').execute('t-session-id', { action: 'show-session', session_id: sessionId }),
+        /Invalid session_id/
+      );
+      await assert.rejects(
+        () => tools.get('claw_code').execute('t-load-id', { action: 'load-session', session_id: sessionId }),
+        /Invalid session_id/
+      );
+    }
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('session actions accept safe boundary session ids', async () => {
+  const workspaceRoot = await createWorkspace();
+  try {
+    const tools = await makeTools({ workspaceRoot, clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+    const result = await tools.get('claw_code').execute('t-safe-id', { action: 'show-session', session_id: 'safe.ID_01-2' });
+    assert.match(getText(result), /status: not found/);
+  } finally {
+    await fs.rm(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test('subprocess errors are structured, redacted, and bounded', async () => {
+  const { runCommand } = await import('../dist/process-utils.js');
+  await assert.rejects(
+    () => runCommand(process.execPath, ['-e', "process.stderr.write('token=super-secret ' + 'x'.repeat(500)); process.exit(7)"], {
+      cwd: repoRoot,
+      errorOutputLimit: 80,
+    }),
+    (error) => {
+      assert.equal(error.name, 'CommandExecutionError');
+      assert.equal(error.code, 'command_execution_error');
+      assert.equal(error.details.exitCode, 7);
+      assert.equal(error.details.outputTruncated, true);
+      assert.match(error.details.output, /token=\[REDACTED\]/);
+      assert.doesNotMatch(error.message, /super-secret/);
+      assert.ok(error.details.output.length < 120);
+      return true;
+    }
+  );
+});
+
+test('versioned JSON bridge validates and returns a protocol v1 envelope', async () => {
+  const { runBridgeJson } = await import('../dist/bridge-cli.js');
+  const result = await runBridgeJson('ping', { value: 42 }, { clawCodeRoot: fixtureClawCodeRoot, pythonPath: 'python3' });
+  assert.deepEqual(result, {
+    protocol_version: 1,
+    ok: true,
+    data: { action: 'ping', payload: { value: 42 } },
+  });
+});
