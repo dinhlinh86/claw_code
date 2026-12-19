@@ -13,3 +13,4 @@ PLAN*.md
 # Durable resumable upgrade roadmap
 !UPGRADE_PLAN.md
 test/fixtures/compatible_claw_code/.port_sessions/
+bridge/src/__pycache__/

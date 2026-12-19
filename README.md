@@ -240,3 +240,18 @@ Nếu bác là **AI / agent / người cài đặt**:
 - cấu hình đúng `workspaceRoot` + `clawCodeRoot`
 - build + enable plugin
 - prompt theo daily surface trước, rồi mới đi vào deep bridge
+
+### Cài đầy đủ để dùng ngay (gồm cả bridge)
+
+Clone repo này và cài plugin. Bản clone đã bao gồm compatible Python bridge trong thư mục `bridge/`; không cần tải thêm file từ máy khác.
+
+```bash
+git clone https://github.com/dinhlinh86/claw_code.git
+cd claw_code
+npm install
+npm run build
+openclaw plugins install .
+openclaw plugins enable claw-code
+```
+
+Sau đó đặt `clawCodeRoot` trỏ tới thư mục `bridge/` trong repo (đường dẫn tuyệt đối), rồi chạy `doctor` và `overview`. Nếu OpenClaw không tự reload plugin, restart Gateway một lần.
