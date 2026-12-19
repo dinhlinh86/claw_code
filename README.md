@@ -243,7 +243,7 @@ Nếu bác là **AI / agent / người cài đặt**:
 
 ### Cài đầy đủ để dùng ngay (gồm cả bridge)
 
-Clone repo này và cài plugin. Bản clone đã bao gồm compatible Python bridge trong thư mục `bridge/`; không cần tải thêm file từ máy khác.
+Clone repo này và cài plugin. Bản clone đã bao gồm compatible Python bridge trong thư mục `bridge/`; plugin sẽ **tự động tìm bridge bundled** sau khi cài, không cần đặt `clawCodeRoot` thủ công.
 
 ```bash
 git clone https://github.com/dinhlinh86/claw_code.git
@@ -254,4 +254,11 @@ openclaw plugins install .
 openclaw plugins enable claw-code
 ```
 
-Sau đó đặt `clawCodeRoot` trỏ tới thư mục `bridge/` trong repo (đường dẫn tuyệt đối), rồi chạy `doctor` và `overview`. Nếu OpenClaw không tự reload plugin, restart Gateway một lần.
+Thứ tự tìm bridge:
+
+1. `clawCodeRoot` trong config
+2. biến môi trường `CLAW_CODE_ROOT`
+3. `bridge/` cạnh plugin đã cài
+4. `~/.config/openclaw/.staging/claw-code` (tương thích bản cũ)
+
+Chạy `doctor` và `overview` để xác nhận. Nếu OpenClaw không tự reload plugin, restart Gateway một lần.

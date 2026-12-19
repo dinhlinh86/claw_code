@@ -1,4 +1,6 @@
 import path from "node:path";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 
 export type PluginConfig = {
   workspaceRoot?: string;
@@ -11,6 +13,11 @@ export type PluginConfig = {
 const HOME = process.env.HOME ?? "/root";
 const DEFAULT_WORKSPACE_ROOT = path.join(HOME, ".openclaw", "workspace");
 const DEFAULT_CLAW_CODE_ROOT = path.join(HOME, ".config", "openclaw", ".staging", "claw-code");
+const INSTALLED_PLUGIN_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+function isBridgeRoot(candidate: string): boolean {
+  return fs.existsSync(path.join(candidate, "src", "main.py"));
+}
 
 export function getWorkspaceRoot(config?: PluginConfig): string {
   return config?.workspaceRoot || DEFAULT_WORKSPACE_ROOT;
@@ -21,7 +28,14 @@ export function getResolvedWorkspaceRoot(config?: PluginConfig): string {
 }
 
 export function getClawCodeRoot(config?: PluginConfig): string {
-  return config?.clawCodeRoot || process.env.CLAW_CODE_ROOT || DEFAULT_CLAW_CODE_ROOT;
+  const configured = config?.clawCodeRoot || process.env.CLAW_CODE_ROOT;
+  if (configured) return configured;
+
+  // Prefer the bridge bundled with the installed plugin, then support the
+  // staging location used by older deployments.
+  const bundled = path.join(INSTALLED_PLUGIN_ROOT, "bridge");
+  if (isBridgeRoot(bundled)) return bundled;
+  return DEFAULT_CLAW_CODE_ROOT;
 }
 
 export function getResolvedClawCodeRoot(config?: PluginConfig): string {
